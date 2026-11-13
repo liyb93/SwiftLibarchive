@@ -6,7 +6,7 @@ import CLibarchive
 public class SwiftLibarchive {
     
     /// 错误类型定义
-    public enum ArchiveError: Error, Equatable {
+    public enum ArchiveError: LocalizedError, Equatable {
         case createArchiveFailed
         case openFileFailed
         case readEntryFailed
@@ -37,7 +37,7 @@ public class SwiftLibarchive {
             }
         }
 
-        var localizedDescription: String {
+        public var errorDescription: String? {
             switch self {
             case .createArchiveFailed: return "Failed to create archive."
             case .openFileFailed: return "Failed to open file."
@@ -60,9 +60,13 @@ public class SwiftLibarchive {
     /// 完成回调类型
     public typealias CompletionCallback = (Result<Void, ArchiveError>) -> Void
     
+    public enum ZipEncryption {
+        case aes128, aes256
+    }
+
     /// 压缩格式
     public enum ArchiveFormat {
-        case zip(_ password: String? = nil)
+        case zip(_ password: String? = nil, encryption: ZipEncryption = .aes256, compressionLevel: Int32 = 6)
         case tar
         case tarGzip
         case tarBzip2
@@ -391,10 +395,15 @@ public class SwiftLibarchive {
         // 将枚举转换为对应的格式值
         let formatValue: Int32
         var password: String? = nil
+        var encryption: Int32 = 2
+        var compressionLevel: Int32 = 6
         switch format {
-        case .zip(let pwd):
+        case .zip(let pwd, let algorithm, let level):
+            guard (0...9).contains(level) else { throw ArchiveError.compressFailed }
             formatValue = 1
             password = pwd
+            encryption = algorithm == .aes128 ? 1 : 2
+            compressionLevel = level
         case .tar: formatValue = 2
         case .tarGzip: formatValue = 3
         case .tarBzip2: formatValue = 4
@@ -408,7 +417,7 @@ public class SwiftLibarchive {
         }
         
         // 实现将在C函数中完成
-        let result = compressFiles(sourcePath, archivePath, Int32(formatValue), password, cancelFlag)
+        let result = compressFiles(sourcePath, archivePath, Int32(formatValue), password, encryption, compressionLevel, cancelFlag)
         
         if result != 0 {
             switch result {
@@ -873,7 +882,7 @@ fileprivate func extractArchive(_ archivePath: UnsafePointer<CChar>, _ destinati
 ///   - password: 压缩密码（如果需要）
 /// - Returns: 0表示成功，其他值表示错误代码
 @_silgen_name("compress_files")
-fileprivate func compressFiles(_ sourcePath: UnsafePointer<CChar>, _ archivePath: UnsafePointer<CChar>, _ format: Int32, _ password: UnsafePointer<CChar>?, _ cancelFlag: UnsafeMutablePointer<Int32>?) -> Int32
+fileprivate func compressFiles(_ sourcePath: UnsafePointer<CChar>, _ archivePath: UnsafePointer<CChar>, _ format: Int32, _ password: UnsafePointer<CChar>?, _ encryption: Int32, _ compressionLevel: Int32, _ cancelFlag: UnsafeMutablePointer<Int32>?) -> Int32
 
 /// 检测压缩包是否需要密码的C函数
 /// - Parameter archivePath: 压缩包路径

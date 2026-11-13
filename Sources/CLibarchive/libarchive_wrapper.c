@@ -169,6 +169,19 @@ static int add_directory_to_archive(struct archive *a, const char *dir_path, con
  * @param cancel_flag 取消标记指针（可为NULL，为1时中断操作）
  * @return 成功返回SUCCESS，失败返回错误代码
  */
+static int is_safe_archive_path(const char *path) {
+    if (!path || !path[0] || path[0] == '/') return 0;
+    const char *component = path;
+    while (*component) {
+        const char *end = strchr(component, '/');
+        size_t length = end ? (size_t)(end - component) : strlen(component);
+        if (length == 2 && component[0] == '.' && component[1] == '.') return 0;
+        if (!end) break;
+        component = end + 1;
+    }
+    return 1;
+}
+
 int extract_archive(const char *archive_path, const char *destination_path, const char *password, volatile int *cancel_flag) {
     struct archive *a = NULL;
     struct archive *ext = NULL;
@@ -176,8 +189,7 @@ int extract_archive(const char *archive_path, const char *destination_path, cons
     int flags;
     int r;
     int result = SUCCESS;
-    char current_dir[PATH_MAX];
-    int changed_dir = 0;
+    char resolved_destination[PATH_MAX];
     
     if (cancel_flag && *cancel_flag) {
         fprintf(stderr, "[cancel_flag] extract_archive early cancel before start (value=%d)\n", *cancel_flag);
@@ -189,6 +201,9 @@ int extract_archive(const char *archive_path, const char *destination_path, cons
     flags |= ARCHIVE_EXTRACT_PERM;
     flags |= ARCHIVE_EXTRACT_ACL;
     flags |= ARCHIVE_EXTRACT_FFLAGS;
+    flags |= ARCHIVE_EXTRACT_SECURE_SYMLINKS;
+    flags |= ARCHIVE_EXTRACT_SECURE_NODOTDOT;
+    flags |= ARCHIVE_EXTRACT_NO_OVERWRITE;
     
     // 初始化读取归档
     a = archive_read_new();
@@ -223,20 +238,11 @@ int extract_archive(const char *archive_path, const char *destination_path, cons
         mkdir(destination_path, 0755);
     }
     
-    // 切换到目标目录
-    if (getcwd(current_dir, sizeof(current_dir)) == NULL) {
-        fprintf(stderr, "获取当前目录失败\n");
+    if (!realpath(destination_path, resolved_destination)) {
         result = ERROR_EXTRACT_FAILED;
         goto cleanup;
     }
-    
-    if (chdir(destination_path) != 0) {
-        fprintf(stderr, "无法切换到目标目录: %s\n", destination_path);
-        result = ERROR_EXTRACT_FAILED;
-        goto cleanup;
-    }
-    changed_dir = 1;
-    
+
     // 解压缩归档
     for (;;) {
         if (cancel_flag && *cancel_flag) {
@@ -253,6 +259,12 @@ int extract_archive(const char *archive_path, const char *destination_path, cons
             continue;
         }
         
+        if (r < ARCHIVE_WARN || !entry) {
+            const char *message = archive_error_string(a);
+            result = message && strstr(message, "passphrase") ? (password ? ERROR_WRONG_PASSWORD : ERROR_PASSWORD_REQUIRED) : ERROR_READ_ENTRY_FAILED;
+            goto cleanup;
+        }
+
         // 检查条目是否加密
         if (archive_entry_is_encrypted(entry)) {
             if (password == NULL) {
@@ -276,9 +288,30 @@ int extract_archive(const char *archive_path, const char *destination_path, cons
             goto cleanup;
         }
         
+        const char *entry_path = archive_entry_pathname(entry);
+        const char *hardlink = archive_entry_hardlink(entry);
+        const char *symlink = archive_entry_symlink(entry);
+        char full_path[PATH_MAX];
+        char full_hardlink[PATH_MAX];
+        if (!is_safe_archive_path(entry_path) || (hardlink && !is_safe_archive_path(hardlink)) ||
+            (symlink && !is_safe_archive_path(symlink)) ||
+            snprintf(full_path, sizeof(full_path), "%s/%s", resolved_destination, entry_path) >= (int)sizeof(full_path)) {
+            result = ERROR_EXTRACT_FAILED;
+            goto cleanup;
+        }
+        if (hardlink) {
+            if (snprintf(full_hardlink, sizeof(full_hardlink), "%s/%s", resolved_destination, hardlink) >= (int)sizeof(full_hardlink)) {
+                result = ERROR_EXTRACT_FAILED;
+                goto cleanup;
+            }
+            archive_entry_set_hardlink(entry, full_hardlink);
+        }
+        archive_entry_set_pathname(entry, full_path);
         r = archive_write_header(ext, entry);
         if (r < ARCHIVE_OK) {
             fprintf(stderr, "%s\n", archive_error_string(ext));
+            result = ERROR_EXTRACT_FAILED;
+            goto cleanup;
         } else if (archive_entry_size(entry) > 0) {
             r = copy_data(a, ext, cancel_flag);
             if (r == ERROR_OPERATION_CANCELLED) {
@@ -286,17 +319,15 @@ int extract_archive(const char *archive_path, const char *destination_path, cons
                 goto cleanup;
             }
             if (r < ARCHIVE_OK) {
-                fprintf(stderr, "%s\n", archive_error_string(ext));
-                result = ERROR_EXTRACT_FAILED;
+                const char *message = archive_error_string(a);
+                fprintf(stderr, "%s\n", message ? message : "解压失败");
+                result = message && strstr(message, "passphrase") ? (password ? ERROR_WRONG_PASSWORD : ERROR_PASSWORD_REQUIRED) : ERROR_EXTRACT_FAILED;
                 goto cleanup;
             }
         }
     }
     
 cleanup:
-    if (changed_dir) {
-    chdir(current_dir);
-    }
     
     if (a != NULL) {
     archive_read_close(a);
@@ -319,7 +350,7 @@ cleanup:
  * @param password 密码（可为NULL）
  * @return 成功返回SUCCESS，失败返回错误代码
  */
-int compress_files(const char *source_path, const char *archive_path, int format, const char *password, volatile int *cancel_flag) {
+int compress_files(const char *source_path, const char *archive_path, int format, const char *password, int encryption, int compression_level, volatile int *cancel_flag) {
     struct archive *a = NULL;
     struct stat st;
     int r;
@@ -381,6 +412,19 @@ int compress_files(const char *source_path, const char *archive_path, int format
             goto cleanup;
     }
     
+    if (format == 1) {
+        char level[4];
+        if (compression_level < 0 || compression_level > 9) {
+            result = ERROR_COMPRESS_FAILED;
+            goto cleanup;
+        }
+        snprintf(level, sizeof(level), "%d", compression_level);
+        if (archive_write_set_format_option(a, "zip", "compression-level", level) != ARCHIVE_OK) {
+            result = ERROR_COMPRESS_FAILED;
+            goto cleanup;
+        }
+    }
+
     // 如果提供了密码，设置密码（仅对支持加密的格式有效）
     if (password != NULL) {
         if (format == 1 || format == 6) { // ZIP 或 7Z
@@ -393,7 +437,7 @@ int compress_files(const char *source_path, const char *archive_path, int format
             
             // 根据格式启用相应的加密
             if (format == 1) { // ZIP
-                r = archive_write_set_options(a, "zip:encryption=traditional");
+                r = archive_write_set_format_option(a, "zip", "encryption", encryption == 1 ? "aes128" : "aes256");
                 if (r != ARCHIVE_OK) {
                     fprintf(stderr, "启用ZIP加密失败: %s\n", archive_error_string(a));
                     result = ERROR_COMPRESS_FAILED;

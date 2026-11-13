@@ -24,7 +24,7 @@ int extract_archive(const char *archive_path, const char *destination_path, cons
  * @param cancel_flag 取消标记指针（可为NULL，为1时中断操作）
  * @return 0表示成功，其他值表示错误代码
  */
-int compress_files(const char *source_path, const char *archive_path, int format, const char *password, volatile int *cancel_flag);
+int compress_files(const char *source_path, const char *archive_path, int format, const char *password, int encryption, int compression_level, volatile int *cancel_flag);
 
 /**
  * 检测压缩包是否需要密码
