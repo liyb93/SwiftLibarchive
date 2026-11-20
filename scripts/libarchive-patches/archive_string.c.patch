@@ -1,0 +1,13 @@
+--- a/libarchive/archive_string.c
++++ b/libarchive/archive_string.c
+@@ -453,6 +453,10 @@
+ default_iconv_charset(const char *charset) {
+ 	if (charset != NULL && charset[0] != '\0')
+ 		return charset;
++#if defined(__APPLE__)
++	/* Match Apple's libarchive: filesystem pathnames default to UTF-8. */
++	return "UTF-8";
++#endif
+ #if HAVE_LOCALE_CHARSET && HAVE_LOCALCHARSET_H && !defined(__APPLE__)
+ 	/* locale_charset() is broken on Mac OS */
+ 	return locale_charset();
