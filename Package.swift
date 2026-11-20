@@ -35,6 +35,7 @@ let package = Package(
                 "archive_acl.c",
                 "archive_check_magic.c",
                 "archive_cmdline.c",
+                "archive_crc32.c",
                 "archive_cryptor.c",
                 "archive_digest.c",
                 "archive_entry.c",
@@ -104,6 +105,7 @@ let package = Package(
                 "archive_string.c",
                 "archive_string_sprintf.c",
                 "archive_time.c",
+                "archive_umask.c",
                 "archive_util.c",
                 "archive_version_details.c",
                 "archive_virtual.c",
@@ -177,6 +179,7 @@ let package = Package(
             name: "SwiftLibarchive",
             dependencies: ["CLibarchive"],
             linkerSettings: [
+                .linkedLibrary("z"),
                 .linkedLibrary("bz2"),
                 .linkedLibrary("expat"),
                 .linkedLibrary("iconv")

@@ -2,6 +2,11 @@
 
 SwiftLibarchive 是一个基于 C 语言库 [libarchive](https://github.com/libarchive/libarchive) 封装实现的 Swift 工具类，提供压缩、解压缩和密码检测功能。
 
+## 内嵌 libarchive 版本
+
+当前固定使用 **3.8.11 稳定版**，源码存放于 `Sources/libarchive_src`，不跟随开发分支。
+下载来源、平台配置及需要保留的本地补丁见 [LIBARCHIVE.md](LIBARCHIVE.md)。
+
 ## 功能特点
 
 - 支持多种压缩格式（ZIP、TAR、TAR.GZ、7Z等）
