@@ -1,0 +1,10 @@
+module CLibarchiveCore {
+    umbrella header "archive.h"
+    header "archive_entry.h"
+    export *
+    link "z"
+    link "bz2"
+    link "lzma"
+    link "expat"
+    link "iconv"
+}

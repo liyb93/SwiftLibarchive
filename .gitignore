@@ -44,6 +44,8 @@
 
 # Kernel Module Compile Results
 *.mod*
+# Keep the SPM module map used by the libarchive update script.
+!/Sources/libarchive_src/libarchive/module.modulemap
 *.cmd
 .tmp_versions/
 modules.order
