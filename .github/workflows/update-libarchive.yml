@@ -31,7 +31,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/update_libarchive.py
       - name: Check whitespace
-        run: git diff --check
+        # Preserve upstream formatting in the vendored release archive.
+        run: git diff --check -- . ':!Sources/libarchive_src'
       - name: Create or update pull request
         if: steps.update.outputs.updated == 'true'
         uses: peter-evans/create-pull-request@v8
