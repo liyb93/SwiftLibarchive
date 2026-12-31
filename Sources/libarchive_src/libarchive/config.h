@@ -705,10 +705,10 @@
 #define ICONV_CONST 
 
 /* Version number of libarchive as a single integer */
-#define LIBARCHIVE_VERSION_NUMBER 3008011
+#define LIBARCHIVE_VERSION_NUMBER 3008012
 
 /* Version number of libarchive */
-#define LIBARCHIVE_VERSION_STRING "3.8.11"
+#define LIBARCHIVE_VERSION_STRING "3.8.12"
 
 /* Define to 1 if `lstat' dereferences a symlink specified with a trailing
    slash. */
@@ -759,7 +759,7 @@
 #endif
 
 /* Version number of package */
-#define VERSION "3.8.11"
+#define VERSION "3.8.12"
 
 /* Define to '0x0500' for Windows 2000 APIs. */
 /* #undef WINVER */

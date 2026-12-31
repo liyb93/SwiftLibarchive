@@ -4,7 +4,7 @@ SwiftLibarchive 是一个基于 C 语言库 [libarchive](https://github.com/liba
 
 ## 内嵌 libarchive 版本
 
-当前固定使用 **3.8.11 稳定版**，源码存放于 `Sources/libarchive_src`，不跟随开发分支。
+当前固定使用 **3.8.12 稳定版**，源码存放于 `Sources/libarchive_src`，不跟随开发分支。
 下载来源、平台配置及需要保留的本地补丁见 [LIBARCHIVE.md](LIBARCHIVE.md)。
 GitHub Actions 每天检查上游稳定版并自动创建升级 PR；启用方法见
 [自动检查与升级 PR](LIBARCHIVE.md#自动检查与升级-pr)。
